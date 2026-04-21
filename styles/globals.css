@@ -1,0 +1,162 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-primary: #f8f9fa;
+  --bg-secondary: #ffffff;
+  --bg-tertiary: #f1f3f4;
+  --text-primary: #1f1f1f;
+  --text-secondary: #5f6368;
+  --accent: #0b57d0;
+  --accent-subtle: #d3e3fd;
+  --border: #e0e0e0;
+  --ai-surface: #e8f0fe;
+  --danger: #b3261e;
+  --success: #146c2e;
+}
+
+.dark {
+  --bg-primary: #131314;
+  --bg-secondary: #1e1e1f;
+  --bg-tertiary: #282a2c;
+  --text-primary: #e3e3e3;
+  --text-secondary: #c4c7c5;
+  --accent: #a8c7fa;
+  --accent-subtle: #004a77;
+  --border: #444746;
+  --ai-surface: #1e2b40;
+  --danger: #f2b8b5;
+  --success: #c4eed0;
+}
+
+* {
+  border-color: var(--border);
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: 16px;
+  line-height: 1.7;
+  transition: background-color 500ms cubic-bezier(0.16, 1, 0.3, 1), 
+              color 500ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root {
+  color-scheme: light;
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-elastic: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.dark {
+  color-scheme: dark;
+}
+
+input,
+textarea,
+select {
+  color: var(--text-primary);
+  background-color: var(--bg-secondary);
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color 300ms var(--ease-out-quint), background-color 300ms var(--ease-out-quint), box-shadow 300ms var(--ease-out-quint);
+}
+
+input:focus,
+textarea:focus,
+select:focus {
+  outline: none !important;
+  box-shadow: none !important;
+  -webkit-box-shadow: none !important;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: color-mix(in srgb, var(--text-secondary) 72%, transparent);
+}
+
+select option {
+  background-color: var(--bg-secondary);
+  color: var(--text-primary);
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  letter-spacing: -0.02em;
+  font-weight: 600;
+}
+
+small,
+.caption {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.surface {
+  background: var(--bg-secondary);
+  transition: box-shadow 500ms var(--ease-out-quint), 
+              border-color 500ms var(--ease-out-quint), 
+              background-color 500ms var(--ease-out-quint);
+  border: 1px solid var(--border);
+}
+
+.surface:hover,
+.surface:focus-within {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.04);
+}
+
+.dark .surface:hover,
+.dark .surface:focus-within {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+}
+
+button, a {
+  transition: background-color 300ms var(--ease-out-quint),
+              color 300ms var(--ease-out-quint),
+              opacity 300ms var(--ease-out-quint),
+              box-shadow 300ms var(--ease-out-quint);
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  transition: outline-offset 200ms var(--ease-out-quint);
+}
+
+/* Material scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 10px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0s !important;
+    transition-duration: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}
