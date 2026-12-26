@@ -1,110 +1,81 @@
 # EzNotes
 
-EzNotes is a personal knowledge base SPA built with Next.js App Router, TypeScript, Tailwind CSS, Framer Motion, Dexie, and Zustand. It runs fully client-side and supports optional multi-provider AI through a unified abstraction.
+Write Markdown, search your library and return to earlier drafts in a browser. Notes live on the device. You can start writing without an account or a connection to an AI service.
 
-## Features
+![EzNotes showing a weekend plan side by side with its Markdown preview](docs/workspace.png)
 
-- Three-pane shell: Sidebar, Editor, AI Assistant panel.
-- Markdown-first note editing with Edit / Preview / Split modes.
-- Dexie IndexedDB persistence for notes, settings, and version snapshots.
-- Command palette (Ctrl/Cmd+K) with full-text search powered by MiniSearch.
-- **Quick Note Creation** — Press `Ctrl+N` to instantly create a timestamped note.
-- **Trash & Recovery** — View, restore, or permanently delete trashed notes from the sidebar.
-- **Export & Import** — Export notes as JSON backup or ZIP (Markdown files). Import from JSON backups.
-- **Version History** — Automatic versioning with smart pruning (keeps last 50 versions per note).
-- **Guided Onboarding** — Interactive first-note creation with Markdown examples.
-- **Performance Optimizations** — Debounced saves (500ms) and search index rebuilds (1s).
-- Multi-provider AI architecture:
-  - OpenAI
-  - Anthropic Claude
-  - Google Gemini
-  - Mistral
-  - Groq
-  - Ollama (local)
-  - OpenAI-compatible custom endpoints
-- Provider settings cards with API key, base URL, model selection, and test action.
-- Graceful AI fallback message when providers are not configured.
+## Start locally
 
-## Tech Stack
+Use Node.js 24 and pnpm 11.25.0 on Windows, macOS or Linux.
 
-- Next.js 14 App Router
-- TypeScript
-- Tailwind CSS
-- Framer Motion
-- Dexie.js + dexie-react-hooks
-- Zustand
-- React Markdown + GFM + KaTeX
-
-## Quick Start
-
-1. Install dependencies:
-
-```bash
-pnpm install
-```
-
-2. Start development server:
-
-```bash
+```sh
+npm install --global pnpm@11.25.0
+pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-3. Open http://localhost:3000
+Open [localhost:3000](http://localhost:3000). The server binds to the local machine. Use a current browser with IndexedDB enabled.
 
-## Build
+**Keeping an existing library?** Open the same URL in the same browser profile. A different scheme, hostname or port has a separate library, even when both URLs reach the same server. For example, `localhost` and `127.0.0.1` have separate storage. Export a JSON backup before changing devices, origins or profiles, and before clearing site data.
 
-```bash
+## Write and find notes
+
+- Start with a blank note, a checklist, meeting notes or a short Markdown guide.
+- Pin a note, add a `#tag` in the text, or search titles and bodies. Search indexes notes in a background worker when you open the search dialog. A local fallback handles browsers that block workers.
+- Switch between Edit and Preview, or use Split on wide screens. Check a task in the preview to change the Markdown. The preview loads code highlighting and math support as needed.
+- Open the library from the top left on smaller screens. Note actions include rename, duplicate and move to trash. Deleted notes stay in Trash until you restore or permanently delete them.
+- Use Settings to switch between light and dark themes and choose an accent color.
+
+| Action | Windows and Linux | macOS |
+| --- | --- | --- |
+| Search notes and commands | Ctrl + K | ⌘ + K |
+| Create a timestamped note | Ctrl + Alt + N | ⌘ + Option + N |
+| Save now | Ctrl + S | ⌘ + S |
+| Bold, italic or underline | Ctrl + B, I or U | ⌘ + B, I or U |
+| Close a dialog | Esc | Esc |
+
+The shorter Ctrl + N or ⌘ + N shortcut also works in browsers that pass it to the page. You can always type `quick note` in search.
+
+## Saving and backups
+
+EzNotes saves each note independently after a 400 ms pause and requests a save when you leave a field or switch notes. Check the save indicator before closing the page. **Version history** keeps up to 50 previous text snapshots per note. Restoring one saves the text it replaces.
+
+The library uses IndexedDB. Browser storage can be cleared or evicted, and private browsing sessions may discard it. EzNotes does not sync between devices.
+
+| Export | Contents |
+| --- | --- |
+| Export Markdown in the editor | The current note as a single `.md` file |
+| Markdown ZIP in Import & export | One file per note outside Trash, with unique filenames for duplicate titles |
+| JSON backup in Import & export | Notes, trash, notebooks, version history and database settings. Provider credentials and chat history are excluded. |
+
+Restore a JSON backup from **Import & export**. EzNotes validates the file before writing. Records with matching IDs are replaced in one transaction. Other records stay in place. Keep backups private because they contain readable note text.
+
+## Optional assistant
+
+In **Settings**, choose a provider and model, then use **Test and load models** to check the connection. Supported connections include OpenAI, Anthropic, Gemini, Groq, Mistral, OpenRouter, Ollama and OpenAI-compatible endpoints. Enter an installed or available model ID if the suggested model is unavailable.
+
+- Provider requests start when you test the connection, send a message or request a rewrite. Credentials are stored unencrypted in the browser’s local storage. Use a private device and trusted endpoints.
+- Chat includes earlier turns in the current conversation. Use `@` to reference a note or check **Include** for the open note. Attach text, Markdown or CSV for minutes, or a PNG, JPEG or WebP for a vision-capable model.
+- Rewrite sends the selected text, or the whole note if nothing is selected. Review the proposed change before applying it.
+- Changing the provider, URL or key starts a fresh conversation. The assistant does not need access to the rest of the library.
+
+## Build and test
+
+```sh
+pnpm lint
+pnpm typecheck
 pnpm build
-pnpm start
+pnpm exec playwright install --with-deps chromium firefox webkit
+pnpm test
 ```
 
-The app is configured for static export with output export in Next config.
+`pnpm build` creates both distributions. The Playwright suite starts the production server automatically. Tests cover upgrades from older libraries, draft saves, search, backups, keyboard controls, responsive layouts and simulated provider responses. They require no API keys.
 
-## Environment Variables (Optional)
+| Distribution | Command | How to run |
+| --- | --- | --- |
+| Local Next.js server | `pnpm build:server` | `pnpm start` starts the app and its built-in provider routes on port 3000. |
+| Static site | `pnpm build:static` | Serve `out/` at the root of an HTTP or HTTPS origin. Opening files with `file://` is unsupported. |
 
-Client-side mode works without environment variables.
+The server forwards requests for built-in provider URLs. Custom endpoints and all requests from the static site go directly from the browser to the configured provider, which must allow the site’s origin through CORS. Use HTTPS for remote endpoints. Plain HTTP is limited to loopback addresses. The server is intended for local use.
 
-When deploying with server-side proxy, you can provide keys in runtime environment and map them in API route logic:
-
-- OPENAI_API_KEY
-- ANTHROPIC_API_KEY
-- GEMINI_API_KEY
-- MISTRAL_API_KEY
-- GROQ_API_KEY
-
-## AI Architecture Notes
-
-- Provider metadata lives in lib/ai/provider-registry.ts.
-- Adapter contract is defined in lib/ai/provider-adapter.ts and lib/ai/types.ts.
-- useAI reads active provider/model from Zustand and streams normalized chunks.
-- app/api/ai/chat/route.ts provides a proxy entrypoint when using server-hosted keys.
-
-## Data Model
-
-Dexie tables in lib/db/schema.ts:
-
-- notebooks
-- notes
-- versions
-- settings
-
-Notes are queried reactively via useLiveQuery, and full-text index updates are handled in lib/db/search.ts.
-
-## Accessibility and Motion
-
-- Focus-visible ring styling for interactive controls.
-- AI panel uses complementary landmark role.
-- Command palette and settings use modal/dialog behavior.
-- Motion is implemented via Framer Motion and respects reduced-motion in global CSS.
-
-## Current Scope
-
-This implementation includes complete project structure and runnable core behavior with the following retention-focused features:
-
-- **Instant Capture** — Quick note creation via `Ctrl+N` or command palette
-- **Data Safety** — Trash view with restore/delete, version history with auto-pruning
-- **Data Portability** — Full export/import support (JSON and ZIP formats)
-- **Performance** — Debounced saves and search indexing for smooth typing experience
-- **User Onboarding** — Guided first-note creation with Markdown examples
-
-Some advanced features are scaffolded in lightweight form (for example, full block editor parity with Tiptap/Milkdown and provider-specific streaming nuances).
+To test a running static build, set `EZNOTES_BASE_URL` to its origin before running `pnpm test`. Run `pnpm build:server` again before using `pnpm start` after a standalone static build.

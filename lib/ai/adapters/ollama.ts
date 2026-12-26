@@ -1,27 +1,18 @@
-import { BaseAdapter } from "../provider-adapter";
-import { AIRequestOptions } from "../types";
+import { BaseAdapter, lines, send } from "../provider-adapter";
+import type { AIRequestOptions } from "../types";
 
 export class OllamaAdapter extends BaseAdapter {
-  async chat(options: AIRequestOptions): Promise<string> {
-    const baseUrl = options.baseUrl ?? "http://localhost:11434";
-    const response = await fetch(`${baseUrl}/api/chat`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: options.model,
-        messages: options.messages,
-        stream: false,
-      }),
-      signal: options.signal,
-    });
-
-    if (!response.ok) throw new Error(`ollama request failed (${response.status})`);
-    const json = (await response.json()) as { message?: { content?: string } };
-    return json.message?.content ?? "";
-  }
-
   async *chatStream(options: AIRequestOptions) {
-    const full = await this.chat(options);
-    yield* this.streamText(full);
+    const base = (options.baseUrl ?? "http://localhost:11434").replace(/\/v1$/, "");
+    const response = await send(base + "/api/chat", {
+      model: options.model, messages: options.messages, stream: true,
+    }, {}, options.signal);
+    for await (const line of lines(response)) {
+      const event = JSON.parse(line);
+      if (event.error) throw new Error("Ollama could not complete the request. Check the installed model.");
+      if (event.message?.content) yield { text: String(event.message.content), done: false };
+      if (event.done) break;
+    }
+    yield { text: "", done: true };
   }
 }

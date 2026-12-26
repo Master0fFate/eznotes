@@ -1,91 +1,65 @@
 "use client";
 
-import { useState, useRef } from "react";
-import { Upload, FileJson, FileArchive, FolderOpen } from "lucide-react";
+import { useState } from "react";
+import { Archive, FileArchive, FileJson, Upload, X } from "lucide-react";
+import { Dialog } from "@/components/ui/Dialog";
 import { exportVaultJson, exportVaultZip, importBackupJson } from "@/lib/utils/file-helpers";
+import { useNotes } from "@/lib/db/use-notes";
 
 export function ExportImport() {
-  const [isExpanded, setIsExpanded] = useState(false);
-  const [importing, setImporting] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const handleExportJson = async () => {
-    await exportVaultJson();
-  };
-
-  const handleExportZip = async () => {
-    await exportVaultZip();
-  };
-
-  const handleImportClick = () => {
-    fileInputRef.current?.click();
-  };
-
-  const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-
-    setImporting(true);
+  const { notes } = useNotes();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const close = () => { setOpen(false); setMessage(""); setFile(null); };
+  async function run(action: "json" | "zip" | "restore") {
+    if (busy) return;
+    setBusy(true);
+    setMessage("");
     try {
-      await importBackupJson(file);
-      alert("Import successful! Your notes have been restored.");
-    } catch (error) {
-      console.error("Import failed:", error);
-      alert("Import failed. Please make sure you selected a valid EzNotes backup file.");
-    } finally {
-      setImporting(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = "";
+      if (action === "json") await exportVaultJson();
+      if (action === "zip") await exportVaultZip();
+      if (action === "restore" && file) {
+        const count = await importBackupJson(file);
+        setFile(null);
+        setMessage("Restored " + count + (count === 1 ? " note." : " notes."));
       }
-    }
-  };
-
+    } catch {
+      setMessage(action === "restore" ? "Restore failed. Check that the file is a valid EzNotes backup." : "Export failed. Check your storage and try again.");
+    } finally { setBusy(false); }
+  }
   return (
-    <div className="mt-3 border-t border-border pt-3">
-      <button
-        className="flex items-center gap-2 w-full px-1 py-1 text-xs font-semibold uppercase tracking-wider text-textSecondary hover:text-textPrimary transition-colors"
-        onClick={() => setIsExpanded(!isExpanded)}
-      >
-        <FolderOpen size={14} />
-        Export / Import
-      </button>
-      
-      {isExpanded && (
-        <div className="mt-2 space-y-1">
-          <div className="text-xs font-medium text-textSecondary px-1 mb-1">Export</div>
-          <button
-            className="group flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-textPrimary transition-colors hover:bg-bgTertiary"
-            onClick={handleExportJson}
-          >
-            <FileJson size={15} className="text-textSecondary group-hover:text-accent shrink-0 transition-colors" />
-            <span className="truncate text-left">JSON Backup</span>
-          </button>
-          <button
-            className="group flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-textPrimary transition-colors hover:bg-bgTertiary"
-            onClick={handleExportZip}
-          >
-            <FileArchive size={15} className="text-textSecondary group-hover:text-accent shrink-0 transition-colors" />
-            <span className="truncate text-left">Markdown ZIP</span>
-          </button>
-          
-          <div className="mt-4 mb-1 px-1 text-xs font-medium text-textSecondary">Import</div>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json"
-            className="hidden"
-            onChange={handleFileChange}
-          />
-          <button
-            className="group flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-textPrimary transition-colors hover:bg-bgTertiary disabled:opacity-50"
-            onClick={handleImportClick}
-            disabled={importing}
-          >
-            <Upload size={15} className="text-textSecondary group-hover:text-accent shrink-0 transition-colors" />
-            <span className="truncate text-left">{importing ? "Importing..." : "Restore JSON"}</span>
-          </button>
+    <>
+      <button className="rail-action" onClick={() => setOpen(true)}><Archive /> Import &amp; export</button>
+      {open && <Dialog label="Import and export" onClose={close}>
+        <div className="dialog-heading">
+          <h2>Import &amp; export</h2>
+          <button className="icon-btn" aria-label="Close backups" onClick={close}><X /></button>
         </div>
-      )}
-    </div>
+        <div className="dialog-content stack">
+          <p>Save a copy before changing browsers or clearing site data.</p>
+          <button className="choice" disabled={busy} onClick={() => void run("json")}>
+            <FileJson /><span>JSON backup<small>All notes, trash and version history. Excludes provider keys.</small></span>
+          </button>
+          <button className="choice" disabled={busy || !notes.length} onClick={() => void run("zip")}>
+            <FileArchive /><span>Markdown ZIP<small>One file for each note outside the trash.</small></span>
+          </button>
+          <hr />
+          <label className="field">Restore a JSON backup
+            <input type="file" accept=".json,application/json" disabled={busy} onChange={(event) => {
+              setFile(event.target.files?.[0] ?? null);
+              setMessage("");
+              event.target.value = "";
+            }} />
+          </label>
+          {file && <>
+            <p className="muted">Restoring {file.name} replaces records with matching IDs. Other notes stay in place.</p>
+            <button className="primary-btn" disabled={busy} onClick={() => void run("restore")}><Upload />Restore backup</button>
+          </>}
+          <span role="status">{busy ? "Working…" : message}</span>
+        </div>
+      </Dialog>}
+    </>
   );
 }

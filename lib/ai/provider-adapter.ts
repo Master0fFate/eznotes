@@ -1,63 +1,52 @@
-import { AIRequestOptions, AIStreamChunk } from "./types";
+import type { AIRequestOptions, AIStreamChunk } from "./types";
 
 export abstract class BaseAdapter {
-  abstract chat(options: AIRequestOptions): Promise<string>;
-
   abstract chatStream(options: AIRequestOptions): AsyncGenerator<AIStreamChunk>;
 
-  protected async *streamText(text: string): AsyncGenerator<AIStreamChunk> {
-    const words = text.split(/(\s+)/);
-    for (const token of words) {
-      if (!token) continue;
-      yield { text: token, done: false };
-      await new Promise((resolve) => setTimeout(resolve, 6));
-    }
-    yield { text: "", done: true };
+  async chat(options: AIRequestOptions) {
+    let text = "";
+    for await (const chunk of this.chatStream(options)) text += chunk.text;
+    return text;
   }
 }
 
-export async function parseOpenAIStream(response: Response): Promise<string> {
+// Handles both SSE data lines and newline-delimited JSON. A UTF-8 character,
+// an event, or the final newline can straddle read boundaries.
+export async function* lines(response: Response) {
   const reader = response.body?.getReader();
-  if (!reader) return "";
-
+  if (!reader) throw new Error("The provider returned an empty response.");
   const decoder = new TextDecoder();
   let buffer = "";
-  let result = "";
-
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-
-    const lines = buffer.split("\n");
-    buffer = lines.pop() ?? "";
-
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed.startsWith("data:")) continue;
-      const payload = trimmed.replace(/^data:\s*/, "");
-      if (payload === "[DONE]") continue;
-
-      try {
-        const json = JSON.parse(payload) as {
-          choices?: Array<{ delta?: { content?: string } }>;
-        };
-        result += json.choices?.[0]?.delta?.content ?? "";
-      } catch {
-        // Ignore malformed chunks to keep streaming resilient.
-      }
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      buffer += decoder.decode(value, { stream: !done });
+      const parts = buffer.split("\n");
+      buffer = parts.pop() ?? "";
+      for (const part of parts) if (part.trim()) yield part.trim();
+      if (done) break;
     }
+    if (buffer.trim()) yield buffer.trim();
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
   }
-
-  return result;
 }
 
-export function normalizeMessageContent(content: AIRequestOptions["messages"][number]["content"]): string {
-  if (typeof content === "string") return content;
-  return content
-    .map((part) => {
-      if (part.type === "text") return part.text;
-      return "[image]";
-    })
-    .join("\n");
+export async function* events(response: Response) {
+  for await (const line of lines(response)) {
+    if (!line.startsWith("data:")) continue;
+    const value = line.slice(5).trim();
+    if (value === "[DONE]") break;
+    if (value) yield JSON.parse(value);
+  }
+}
+
+export async function send(url: string, body: unknown, headers: Record<string, string>, signal?: AbortSignal) {
+  const response = await fetch(url, {
+    method: "POST", headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify(body), signal, redirect: "error", cache: "no-store",
+  });
+  if (!response.ok) throw new Error("Provider request failed (" + response.status + "). Check your model and credentials.");
+  return response;
 }

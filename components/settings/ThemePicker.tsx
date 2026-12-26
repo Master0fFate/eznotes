@@ -1,74 +1,29 @@
 "use client";
 
+import { Check, Sun, Moon } from "lucide-react";
 import { useAppStore } from "@/lib/store/app-store";
-import { Sun, Moon, Check } from "lucide-react";
-import { motion } from "framer-motion";
 
-const accentPalette = ["#3b5bfe", "#0ea5e9", "#22c55e", "#f97316", "#ef4444", "#eab308", "#14b8a6", "#6366f1"];
+const colors = [
+  ["Pine", "#21634f"], ["Lake", "#195b86"], ["Ink", "#49529b"], ["Heather", "#765182"],
+  ["Brick", "#9d4638"], ["Copper", "#925321"], ["Olive", "#566428"], ["Graphite", "#46535a"],
+];
 
 export function ThemePicker() {
-  const settings = useAppStore((s) => s.settings);
-  const patchSettings = useAppStore((s) => s.patchSettings);
-
-  const isDark = settings.theme === "dark";
-
-  const toggleTheme = () => {
-    patchSettings({ theme: isDark ? "light" : "dark" });
-  };
-
+  const { theme, accent } = useAppStore((s) => s.settings);
+  const patch = useAppStore((s) => s.patchSettings);
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div className="flex flex-col">
-          <span className="text-sm font-medium text-textPrimary">Dark Theme</span>
-          <span className="text-xs text-textSecondary">Switch between light and dark mode</span>
-        </div>
-        
-        <button
-          onClick={toggleTheme}
-          className={`relative h-12 w-20 rounded-full p-1 transition-colors duration-300 focus:outline-none focus:ring-2 focus:ring-accent ${
-            isDark ? "bg-accent" : "bg-bgTertiary"
-          }`}
-          aria-label="Toggle theme"
-        >
-          <motion.div
-            className="flex h-10 w-10 items-center justify-center rounded-full bg-white shadow-md text-slate-800"
-            animate={{ x: isDark ? 32 : 0 }}
-            transition={{ type: "spring", stiffness: 500, damping: 30 }}
-          >
-            {isDark ? <Moon size={18} fill="currentColor" /> : <Sun size={18} fill="currentColor" />}
-          </motion.div>
-          <div className="absolute inset-0 flex items-center justify-between px-3 pointer-events-none">
-            <Sun size={14} className={`${isDark ? "opacity-40" : "opacity-0"} transition-opacity`} />
-            <Moon size={14} className={`${!isDark ? "opacity-40" : "opacity-0"} transition-opacity`} />
-          </div>
-        </button>
+    <div className="theme-picker">
+      <div className="modes" role="group" aria-label="Theme">
+        <button aria-pressed={theme === "light"} onClick={() => patch({ theme: "light" })}><Sun size={16} />Light</button>
+        <button aria-pressed={theme === "dark"} onClick={() => patch({ theme: "dark" })}><Moon size={16} />Dark</button>
       </div>
-
-      <div className="pt-4 border-t border-border/10">
-        <div className="text-xs font-medium uppercase tracking-wider text-textSecondary mb-3">Accent Color</div>
-        <div className="flex flex-wrap gap-3">
-          {accentPalette.map((color) => (
-            <button
-              key={color}
-              className="group relative flex h-10 w-10 items-center justify-center rounded-full transition-transform hover:scale-110"
-              style={{ backgroundColor: color }}
-              onClick={() => patchSettings({ accent: color })}
-              aria-label={`Set accent ${color}`}
-            >
-              {settings.accent === color && (
-                <motion.div
-                  layoutId="activeAccent"
-                  className="flex items-center justify-center text-white"
-                  initial={{ scale: 0 }}
-                  animate={{ scale: 1 }}
-                >
-                  <Check size={20} strokeWidth={3} />
-                </motion.div>
-              )}
-            </button>
-          ))}
-        </div>
+      <div className="colors" role="group" aria-label="Accent color">
+        {colors.map(([name, value]) => (
+          <button key={value} style={{ backgroundColor: value }} aria-pressed={accent === value}
+            title={name} aria-label={name} onClick={() => patch({ accent: value })}>
+            {accent === value && <Check size={16} />}
+          </button>
+        ))}
       </div>
     </div>
   );

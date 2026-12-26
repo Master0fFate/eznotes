@@ -1,77 +1,28 @@
-import { BaseAdapter, normalizeMessageContent, parseOpenAIStream } from "../provider-adapter";
-import { AIRequestOptions } from "../types";
+import { BaseAdapter, events, send } from "../provider-adapter";
+import type { AIRequestOptions } from "../types";
 
 export class OpenAIAdapter extends BaseAdapter {
-  constructor(private providerId = "openai") {
-    super();
-  }
-
-  async chat(options: AIRequestOptions): Promise<string> {
-    const baseUrl = options.baseUrl ?? "https://api.openai.com/v1";
-    const headers: Record<string, string> = {
-      "Content-Type": "application/json",
-      ...(options.apiKey ? { Authorization: `Bearer ${options.apiKey}` } : {}),
-    };
-
-    if (baseUrl.includes("openrouter")) {
-      headers["HTTP-Referer"] = "app://eznotes.local";
-      headers["X-Title"] = "EzNotes";
-    }
-
-    const response = await fetch(`${baseUrl}/chat/completions`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        model: options.model,
-        messages: options.messages.map((m) => ({ role: m.role, content: normalizeMessageContent(m.content) })),
-        temperature: options.temperature ?? 0.5,
-        max_tokens: options.maxTokens ?? 1200,
-        stream: false,
-      }),
-      signal: options.signal,
-    });
-
-    if (!response.ok) {
-      throw new Error(`${this.providerId} request failed (${response.status})`);
-    }
-
-    const json = (await response.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
-    };
-
-    return json.choices?.[0]?.message?.content ?? "";
-  }
+  constructor(private providerId = "openai") { super(); }
 
   async *chatStream(options: AIRequestOptions) {
-    const baseUrl = options.baseUrl ?? "https://api.openai.com/v1";
-    const headers: Record<string, string> = {
-      "Content-Type": "application/json",
-      ...(options.apiKey ? { Authorization: `Bearer ${options.apiKey}` } : {}),
-    };
+    const headers: Record<string, string> = {};
+    if (options.apiKey) headers.Authorization = "Bearer " + options.apiKey;
+    if (this.providerId === "openrouter") headers["X-Title"] = "EzNotes";
+    const response = await send((options.baseUrl ?? "https://api.openai.com/v1") + "/chat/completions", {
+      model: options.model, messages: options.messages, temperature: options.temperature ?? 0.4,
+      max_tokens: options.maxTokens ?? 1200, stream: true,
+    }, headers, options.signal);
 
-    if (baseUrl.includes("openrouter")) {
-      headers["HTTP-Referer"] = "app://eznotes.local";
-      headers["X-Title"] = "EzNotes";
+    if (response.headers.get("content-type")?.includes("application/json")) {
+      const data = await response.json();
+      yield { text: data.choices?.[0]?.message?.content ?? "", done: true };
+      return;
     }
-
-    const response = await fetch(`${baseUrl}/chat/completions`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        model: options.model,
-        messages: options.messages.map((m) => ({ role: m.role, content: normalizeMessageContent(m.content) })),
-        temperature: options.temperature ?? 0.5,
-        max_tokens: options.maxTokens ?? 1200,
-        stream: true,
-      }),
-      signal: options.signal,
-    });
-
-    if (!response.ok) {
-      throw new Error(`${this.providerId} stream failed (${response.status})`);
+    for await (const event of events(response)) {
+      if (event.error) throw new Error("The provider interrupted this response.");
+      const text = event.choices?.[0]?.delta?.content;
+      if (typeof text === "string" && text) yield { text, done: false };
     }
-
-    const text = await parseOpenAIStream(response);
-    yield* this.streamText(text);
+    yield { text: "", done: true };
   }
 }

@@ -1,97 +1,77 @@
 "use client";
 
-import { 
-  Bold, Italic, Underline, Strikethrough, 
-  Heading1, Heading2, Heading3, 
-  List, ListOrdered, CheckSquare, 
-  Quote, Code, FileCode2, Minus, Link, Sparkles 
+import { useState } from "react";
+import {
+  Bold, Italic, Underline, Strikethrough, Heading1, Heading2, Heading3, List, ListOrdered,
+  ListChecks, Quote, Code, FileCode2, Minus, Link, TextQuote, FileDiff, Ellipsis, X,
 } from "lucide-react";
+import { Dialog } from "@/components/ui/Dialog";
 
-export type FormatType = 
-  | "bold" | "italic" | "underline" | "strikethrough"
-  | "h1" | "h2" | "h3" 
-  | "list-bullet" | "list-number" | "checklist"
-  | "quote" | "code" | "codeblock" | "codeblock-diff" 
-  | "link" | "divider";
+const formats = {
+  bold: [Bold, "Bold", "**", "**", "bold text"],
+  italic: [Italic, "Italic", "*", "*", "italic text"],
+  underline: [Underline, "Underline", "<u>", "</u>", "underlined text"],
+  strike: [Strikethrough, "Strikethrough", "~~", "~~", "deleted text"],
+  h1: [Heading1, "Heading 1", "# ", "", "Heading"],
+  h2: [Heading2, "Heading 2", "## ", "", "Heading"],
+  h3: [Heading3, "Heading 3", "### ", "", "Heading"],
+  bullet: [List, "Bullet list", "- ", "", "Item"],
+  number: [ListOrdered, "Numbered list", "1. ", "", "Item"],
+  check: [ListChecks, "Checklist", "- [ ] ", "", "Task"],
+  quote: [Quote, "Blockquote", "> ", "", "Quote"],
+  code: [Code, "Inline code", "`", "`", "code"],
+  block: [FileCode2, "Code block", "```typescript\n", "\n```", "code"],
+  diff: [FileDiff, "Diff block", "```diff\n", "\n```", "+ added\n- removed"],
+  link: [Link, "Link", "[", "](https://)", "link text"],
+  divider: [Minus, "Divider", "\n---\n", "", ""],
+} as const;
+export type Format = keyof typeof formats;
+const common: Format[] = ["bold", "italic", "h2", "bullet", "check", "quote", "link", "code"];
 
-interface FloatingToolbarProps {
-  onAskAI: () => void;
-  onFormat: (format: FormatType) => void;
-  disabled?: boolean;
+export function formatSelection(body: string, start: number, end: number, action: Format) {
+  const [, , prefix, suffix, placeholder] = formats[action];
+  const block = ["h1", "h2", "h3", "bullet", "number", "check", "quote", "block", "diff", "divider"].includes(action);
+  const line = block && start > 0 && body[start - 1] !== "\n" ? "\n" : "";
+  const after = block && end < body.length && body[end] !== "\n" ? "\n" : "";
+  const selected = body.slice(start, end) || placeholder;
+  const before = body.slice(0, start) + line + prefix;
+  return { body: before + selected + suffix + after + body.slice(end), start: before.length, end: before.length + selected.length };
 }
 
-export function FloatingToolbar({ onAskAI, onFormat, disabled }: FloatingToolbarProps) {
-  const Button = ({ format, icon: Icon, title }: { format: FormatType, icon: React.ElementType, title: string }) => (
-    <button
-      type="button"
-      className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-bgTertiary text-textSecondary hover:text-textPrimary transition-colors"
-      onMouseDown={(e) => {
-        e.preventDefault();
-        onFormat(format);
-      }}
-      title={title}
-    >
-      <Icon size={14} />
-    </button>
-  );
-
-  const Divider = () => <div className="w-[1px] h-4 bg-border mx-1" />;
-
+export function FloatingToolbar({ onFormat, onAskAI, disabled }: {
+  onFormat: (action: Format) => void; onAskAI: () => void; disabled: boolean;
+}) {
+  const [more, setMore] = useState(false);
   return (
-    <div className="surface z-10 flex flex-wrap items-center gap-1 rounded-xl p-1.5 text-xs shadow-sm border border-border bg-bgSecondary/90 backdrop-blur-md transition-all">
-      <Button format="bold" icon={Bold} title="Bold" />
-      <Button format="italic" icon={Italic} title="Italic" />
-      <Button format="underline" icon={Underline} title="Underline" />
-      <Button format="strikethrough" icon={Strikethrough} title="Strikethrough" />
-      
-      <Divider />
-      
-      <Button format="h1" icon={Heading1} title="Heading 1" />
-      <Button format="h2" icon={Heading2} title="Heading 2" />
-      <Button format="h3" icon={Heading3} title="Heading 3" />
-      
-      <Divider />
-      
-      <Button format="list-bullet" icon={List} title="Bullet List" />
-      <Button format="list-number" icon={ListOrdered} title="Numbered List" />
-      <Button format="checklist" icon={CheckSquare} title="Checklist" />
-      <Button format="divider" icon={Minus} title="Divider" />
-      
-      <Divider />
-      
-      <Button format="quote" icon={Quote} title="Blockquote" />
-      <Button format="code" icon={Code} title="Inline Code" />
-      <Button format="codeblock" icon={FileCode2} title="Code Block (JS/TS)" />
-      
-      <button
-        type="button"
-        className="flex items-center gap-1 rounded-lg hover:bg-bgTertiary text-textSecondary hover:text-textPrimary transition-colors px-2 h-8"
-        onMouseDown={(e) => {
-          e.preventDefault();
-          onFormat("codeblock-diff");
-        }}
-        title="Diff Code Block"
-      >
-        <span className="font-mono text-[10px] font-bold">diff</span>
+    <div className="formatbar" role="group" aria-label="Formatting">
+      {common.map((action) => {
+        const [Icon, title] = formats[action];
+        return (
+          <button key={action} className={"icon-btn format-" + action}
+            aria-label={title} title={title} onMouseDown={(e) => e.preventDefault()} onClick={() => onFormat(action)}>
+            <Icon />
+          </button>
+        );
+      })}
+      <button className="icon-btn" aria-label="More formatting" title="More formatting" onClick={() => setMore(true)}>
+        <Ellipsis />
       </button>
-
-      <Divider />
-      
-      <Button format="link" icon={Link} title="Link" />
-
-      <div className="flex-grow" />
-
-      <button
-        type="button"
-        className="flex max-h-8 items-center gap-1.5 rounded-lg bg-accent/10 hover:bg-accent/20 px-3 py-1.5 font-medium text-accent transition-colors disabled:opacity-50 disabled:pointer-events-none"
-        onMouseDown={(e) => {
-          e.preventDefault();
-          onAskAI();
-        }}
-        disabled={disabled}
-      >
-        <Sparkles size={14} className="fill-accent/20" /> Ask AI
+      <button className="text-btn rewrite" aria-label="Rewrite with assistant" title="Rewrite with assistant"
+        disabled={disabled} onMouseDown={(e) => e.preventDefault()} onClick={onAskAI}>
+        <TextQuote /> <span>Rewrite</span>
       </button>
+      {more && <Dialog label="Formatting options" className="small-dialog" onClose={() => setMore(false)}>
+        <div className="dialog-heading">
+          <h2>Formatting</h2>
+          <button className="icon-btn" aria-label="Close formatting" onClick={() => setMore(false)}><X /></button>
+        </div>
+        <div className="menu-list format-list">
+          {(Object.keys(formats) as Format[]).map((action) => {
+            const [Icon, title] = formats[action];
+            return <button key={action} onClick={() => { setMore(false); onFormat(action); }}><Icon />{title}</button>;
+          })}
+        </div>
+      </Dialog>}
     </div>
   );
 }

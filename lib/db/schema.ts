@@ -60,6 +60,9 @@ export class EzNotesDB extends Dexie {
       versions: "id,noteId,createdAt",
       settings: "key",
     });
+    this.version(3).stores({
+      versions: "id,noteId,createdAt,[noteId+createdAt]",
+    });
   }
 }
 

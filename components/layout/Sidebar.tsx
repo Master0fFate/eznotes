@@ -1,57 +1,50 @@
 "use client";
 
-import { useEffect } from "react";
-import { PlusSquare } from "lucide-react";
-import { motion } from "framer-motion";
-import { useNotes } from "@/lib/db/use-notes";
+import { useSyncExternalStore } from "react";
+import { PanelLeftClose, Plus, Search, X } from "lucide-react";
 import { useAppStore } from "@/lib/store/app-store";
+import { newNote } from "@/lib/store/workspace";
 import { NoteTree } from "@/components/sidebar/NoteTree";
 import { TagList } from "@/components/sidebar/TagList";
 import { TrashView } from "@/components/sidebar/TrashView";
 import { ExportImport } from "@/components/sidebar/ExportImport";
 
-export function Sidebar({ className = "" }: { className?: string }) {
-  const { createNote } = useNotes();
-  const setActiveNote = useAppStore((s) => s.setActiveNote);
+const noChanges = () => () => {};
 
-  // Listen for quick note creation events
-  useEffect(() => {
-    const handler = async (event: CustomEvent) => {
-      const { title } = event.detail;
-      const id = await createNote(title);
-      setActiveNote(id);
-    };
-
-    window.addEventListener('quickNote', handler as unknown as EventListener);
-    return () => window.removeEventListener('quickNote', handler as unknown as EventListener);
-  }, [createNote, setActiveNote]);
-
+export function Sidebar({ mobile = false }: { mobile?: boolean }) {
+  const shortcut = useSyncExternalStore(noChanges,
+    () => /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : "Ctrl K", () => "");
+  const close = () => {
+    const store = useAppStore.getState();
+    if (mobile) store.setLibraryOpen(false);
+    else store.setSidebarOpen(false);
+  };
   return (
-    <motion.aside 
-      layout
-      transition={{ type: "spring", bounce: 0, duration: 0.5 }}
-      className={`surface flex h-full w-full flex-col gap-4 rounded-3xl p-4 lg:w-[240px] shadow-sm ${className}`}
-    >
-      <motion.button
-        whileHover={{ scale: 1.02 }}
-        transition={{ type: "spring", bounce: 0.4, duration: 0.4 }}
-        className="flex items-center justify-center gap-2 rounded-2xl bg-accent px-4 py-3 text-[15px] font-semibold text-white shadow-sm hover:bg-accent/90"
-        onClick={async () => {
-          const id = await createNote("New note");
-          setActiveNote(id);
-        }}
-      >
-        <PlusSquare size={18} />
-        New note
-      </motion.button>
-      <div className="space-y-3 mt-2 flex-grow overflow-y-auto pr-1">
-        <NoteTree />
+    <aside className="library" aria-label="Note library">
+      <div className="brand-row">
+        <button className="brand" title="Notebook home" onClick={() => useAppStore.getState().setActiveNote(null)}>
+          <span className="brand-mark" aria-hidden="true" />EzNotes
+        </button>
+        <button className="icon-btn" title="Close library" aria-label="Close library" onClick={close}>
+          {mobile ? <X /> : <PanelLeftClose />}
+        </button>
       </div>
-      <div className="mt-auto border-t border-border/50 pt-4 space-y-1">
+      <div className="library-tools">
+        <button className="primary-btn new-note" onClick={() => void newNote()}>
+          <Plus />New note
+        </button>
+        <button className="search-trigger" onClick={() => useAppStore.getState().setCommandPaletteOpen(true)}>
+          <Search size={16} /> Search notes {!mobile && <kbd aria-hidden="true">{shortcut}</kbd>}
+        </button>
+      </div>
+      <div className="library-scroll">
+        <NoteTree />
         <TagList />
+      </div>
+      <footer className="library-actions">
         <TrashView />
         <ExportImport />
-      </div>
-    </motion.aside>
+      </footer>
+    </aside>
   );
 }
