@@ -20,8 +20,9 @@ function summarize(records: NoteRecord[] | undefined) {
     byId.set(note.id, note);
     for (const tag of note.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
   }
-  const tags = Array.from(counts, ([tag, count]) => ({ tag, count }))
-    .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+  // Preserve the original tag order while sorting the sidebar by recency.
+  const tags = Array.from(counts, ([tag, count]) => ({ tag, count }));
+  notes.sort((a, b) => b.updatedAt - a.updatedAt || a.order - b.order);
   trashedNotes.sort((a, b) => (b.trashedAt ?? 0) - (a.trashedAt ?? 0));
   return { notes, byId, trashedNotes, tags, ready: records !== undefined };
 }
@@ -30,9 +31,7 @@ const Library = createContext<ReturnType<typeof summarize> | null>(null);
 
 export function NotesProvider({ children }: { children: ReactNode }) {
   // One live subscription for the entire workspace, including tags and trash.
-  // An ascending index can use IndexedDB getAll. A reverse cursor takes a
-  // separate round trip for every entry on several browser engines.
-  const records = useLiveQuery(async () => (await db.notes.orderBy("updatedAt").toArray()).reverse(), []);
+  const records = useLiveQuery(() => db.notes.toArray(), []);
   const value = useMemo(() => summarize(records), [records]);
   useEffect(() => { if (records) acknowledge(records); }, [records]);
   useEffect(watchDrafts, []);

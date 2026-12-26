@@ -1,24 +1,6 @@
 "use client";
 
-import { Paperclip } from "lucide-react";
-import { useRef } from "react";
 import type { AIMessage } from "@/lib/ai/types";
-
-export function FileUploadZone({ onFile, disabled }: { onFile: (file: File) => void; disabled: boolean }) {
-  const ref = useRef<HTMLInputElement>(null);
-  return (
-    <>
-      <input type="file" ref={ref} hidden accept=".txt,.md,.csv,image/jpeg,image/png,image/webp"
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (file) onFile(file);
-          e.target.value = "";
-        }} />
-      <button className="icon-btn" aria-label="Attach text or image" title="Attach text or image"
-        disabled={disabled} onClick={() => ref.current?.click()}><Paperclip /></button>
-    </>
-  );
-}
 
 export async function attachment(file: File, text: string, vision: boolean): Promise<AIMessage["content"]> {
   if (/\.(md|txt|csv)$/i.test(file.name)) {

@@ -63,6 +63,7 @@ const components: Components = {
     const match = Number.isFinite(offset) && /^(?:[-+*]|\d+[.)])[ \t]+\[[ xX]\]/.exec(body.slice(offset, offset + 64));
     const position = match ? offset + match[0].length - 2 : -1;
     return <input type="checkbox" checked={Boolean(checked)} aria-label={label || "Task"}
+      className="accent-[#767676] opacity-[.34] hover:opacity-100 focus-visible:opacity-100"
       disabled={position < 0} onChange={(e) => {
         const marker = e.target.checked ? "x" : " ";
         onChange(body, body.slice(0, position) + marker + body.slice(position + 1));
@@ -77,14 +78,12 @@ const components: Components = {
 
 export function MarkdownBody({ body, onChange, remark = [], rehype = [] }: MarkdownProps & Plugins) {
   return (
-    <div className="markdown">
-      <TaskContext.Provider value={{ body, onChange }}>
-        <ReactMarkdown
-          remarkPlugins={[remarkGfm, ...remark]}
-          rehypePlugins={[editorMarkup, ...rehype]}
-          components={components}
-        >{body}</ReactMarkdown>
-      </TaskContext.Provider>
-    </div>
+    <TaskContext.Provider value={{ body, onChange }}>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm, ...remark]}
+        rehypePlugins={[editorMarkup, ...rehype]}
+        components={components}
+      >{body}</ReactMarkdown>
+    </TaskContext.Provider>
   );
 }

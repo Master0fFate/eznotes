@@ -27,7 +27,6 @@ export interface AppSettings {
 interface AppState {
   activeNoteId: string | null;
   sidebarOpen: boolean;
-  libraryOpen: boolean;
   actionError: string | null;
   aiPanelOpen: boolean;
   aiMode: AIMode;
@@ -38,7 +37,6 @@ interface AppState {
   settings: AppSettings;
   conversation: Array<{ role: "user" | "assistant"; content: string }>;
   setActiveNote: (id: string | null) => void;
-  setLibraryOpen: (open: boolean) => void;
   setActionError: (message: string | null) => void;
   setSidebarOpen: (open: boolean) => void;
   setAIPanelOpen: (open: boolean) => void;
@@ -55,7 +53,7 @@ interface AppState {
 
 const defaultSettings: AppSettings = {
   theme: "light",
-  accent: "#21634f",
+  accent: "#0b57d0",
   onboardingDone: false,
   ai: {
     defaultProvider: "openai",
@@ -99,6 +97,9 @@ const preferences: PersistStorage<Preferences> = {
       return { version, state: {
         settings: {
           ...defaultSettings, ...settings,
+          // Only reset the interim default. Keep user-selected accents.
+          accent: settings.accent === "#21634f" || !/^#[0-9a-f]{6}$/i.test(settings.accent)
+            ? defaultSettings.accent : settings.accent,
           ai: {
             ...ai, providers: { ...defaultSettings.ai.providers, ...ai.providers },
             models: { ...defaultSettings.ai.models, ...ai.models },
@@ -131,7 +132,6 @@ export const useAppStore = create<AppState>()(
     (set) => ({
       activeNoteId: null,
       sidebarOpen: true,
-      libraryOpen: false,
       actionError: null,
       aiPanelOpen: false,
       aiMode: "chat",
@@ -141,11 +141,10 @@ export const useAppStore = create<AppState>()(
       activeTagFilter: null,
       settings: defaultSettings,
       conversation: [],
-      setActiveNote: (id) => set({ activeNoteId: id, libraryOpen: false, commandPaletteOpen: false }),
-      setLibraryOpen: (libraryOpen) => set({ libraryOpen }),
+      setActiveNote: (id) => set({ activeNoteId: id, commandPaletteOpen: false }),
       setActionError: (actionError) => set({ actionError }),
       setSidebarOpen: (open) => set({ sidebarOpen: open }),
-      setAIPanelOpen: (open) => set({ aiPanelOpen: open, libraryOpen: false }),
+      setAIPanelOpen: (open) => set({ aiPanelOpen: open }),
       setAIMode: (mode) => set({ aiMode: mode }),
       setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
       setSettingsOpen: (open) => set({ settingsOpen: open }),

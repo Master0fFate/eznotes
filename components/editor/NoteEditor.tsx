@@ -1,164 +1,221 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
-import { Columns2, Download, History as HistoryIcon, Pin, X } from "lucide-react";
+import dynamic from "next/dynamic";
+import { motion, AnimatePresence } from "framer-motion";
+import type { NoteRecord } from "@/lib/db/schema";
+import { editNote, flushNote, useDraft, withDraft } from "@/lib/db/drafts";
+import { reportError } from "@/lib/store/workspace";
 import { useAI } from "@/lib/ai/use-ai";
 import { useNotes } from "@/lib/db/use-notes";
-import { type NoteRecord } from "@/lib/db/schema";
-import { updateNote } from "@/lib/db/notes";
-import { editNote, flushNote, useDraft, withDraft } from "@/lib/db/drafts";
 import { useAppStore } from "@/lib/store/app-store";
-import { reportError, useMedia } from "@/lib/store/workspace";
 import { exportNoteMarkdown } from "@/lib/utils/file-helpers";
-import { StatusBar } from "@/components/layout/StatusBar";
-import { WelcomeFlow } from "@/components/onboarding/WelcomeFlow";
-import { FloatingToolbar, formatSelection, type Format } from "./FloatingToolbar";
+import { FloatingToolbar, FormatType } from "./FloatingToolbar";
 import { DiffPreview } from "./DiffPreview";
-import { History } from "./History";
+import { PenSquare, FileSearch, SplitSquareHorizontal, ChevronLeft, Download } from "lucide-react";
 
-const Markdown = dynamic(() => import("./Markdown").then((m) => m.Markdown), {
-  loading: () => <p role="status">Opening preview…</p>,
-});
 type Mode = "edit" | "preview" | "split";
 
-export function NoteEditor() {
-  const { byId, ready } = useNotes();
-  const id = useAppStore((s) => s.activeNoteId);
-  const note = id ? byId.get(id) : undefined;
-  if (!ready) return <p className="loading" role="status">Opening your library…</p>;
-  return note ? <Editor key={note.id} note={note} /> : <WelcomeFlow />;
+const Markdown = dynamic(() => import("./Markdown").then((m) => m.Markdown));
+const History = dynamic(() => import("./History").then((m) => m.History));
+
+type EditorProps = { historyId: string | null; closeHistory: () => void };
+
+export function NoteEditor(props: EditorProps) {
+  const { byId } = useNotes();
+  const activeNoteId = useAppStore((s) => s.activeNoteId);
+  const [mode, setMode] = useState<Mode>("split");
+  const activeNote = activeNoteId ? byId.get(activeNoteId) : undefined;
+  if (!activeNote) {
+    return (
+      <section className="flex h-full flex-col items-center justify-center rounded-2xl p-8 text-sm text-textSecondary opacity-70">
+        <div className="h-16 w-16 mb-4 rounded-full bg-bgTertiary flex items-center justify-center">
+          <PenSquare size={24} className="text-textSecondary" />
+        </div>
+        <p className="font-medium text-textPrimary">No note selected</p>
+        <p className="mt-1">Select or create a note to start writing.</p>
+      </section>
+    );
+  }
+
+  return <Editor key={activeNote.id} activeNote={activeNote} mode={mode} setMode={setMode} {...props} />;
 }
 
-function Editor({ note }: { note: NoteRecord }) {
-  const { id } = note;
-  const draft = useDraft(id);
-  const { body, title } = withDraft(note);
-  // Defer Markdown parsing while typing. A checkbox in the preview needs its
-  // new value during the same change event, even with a long note.
-  const [writing, setWriting] = useState(false);
-  const deferred = useDeferredValue(body);
-  const preview = writing ? deferred : body;
-  const [history, setHistory] = useState(false);
-  const [view, setView] = useState<Mode>("edit");
-  const [diff, setDiff] = useState<{ oldText: string; newText: string } | null>(null);
-  const [notice, setNotice] = useState("");
-  const textarea = useRef<HTMLTextAreaElement>(null);
-  const titleField = useRef<HTMLInputElement>(null);
-  const { runChat, loading, error, cancel } = useAI();
-  const hasSidebar = useAppStore((s) => s.sidebarOpen);
-  const hasAssistant = useAppStore((s) => s.aiPanelOpen);
-  const wide = useMedia("(min-width: 760px)");
-  const room = useMedia("(min-width: 980px)");
-  const docked = useMedia("(min-width: 1120px)");
-  const spacious = useMedia("(min-width: 1320px)");
-  const split = wide && (!hasSidebar || room) && (!hasAssistant || !docked || spacious);
-  const mode = view === "split" && !split ? "edit" : view;
-
-  useEffect(() => {
-    if (!titleField.current?.value) titleField.current?.focus();
-    return () => { void flushNote(id).catch(() => {}); };
-  }, [id]);
+function Editor({ activeNote, mode, setMode, historyId, closeHistory }: EditorProps & {
+  activeNote: NoteRecord;
+  mode: Mode;
+  setMode: (mode: Mode) => void;
+}) {
+  const { runChat, loading: aiLoading, error: aiError } = useAI();
+  const setActiveNote = useAppStore((s) => s.setActiveNote);
+  const [diff, setDiff] = useState({ oldText: "", newText: "" });
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const id = activeNote.id;
+  const pending = useDraft(id);
+  const draft = pending ? withDraft(activeNote).body : activeNote.body;
+  const deferred = useDeferredValue(draft);
+  const preview = pending?.description === "Edit note" ? deferred : draft;
+  const save = useCallback(() => { void flushNote(id).catch(() => {}); }, [id]);
+  useEffect(() => save, [save]);
 
   const toggleTask = useCallback((before: string, after: string) => {
-    setWriting(false);
-    if (withDraft(note).body === before) editNote(id, { body: after }, "Updated checklist");
-  }, [note, id]);
+    if (withDraft(activeNote).body === before) editNote(id, { body: after }, "Updated checklist");
+  }, [id, activeNote]);
 
-  function format(action: Format) {
-    const field = textarea.current;
-    if (!field) return;
-    const next = formatSelection(body, field.selectionStart, field.selectionEnd, action);
-    editNote(id, { body: next.body }, "Formatted text");
-    requestAnimationFrame(() => {
-      field.focus();
-      field.setSelectionRange(next.start, next.end);
-    });
-  }
+  const insertAtCursor = (before: string, after: string = "", defaultText: string = "") => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
 
-  async function rewrite() {
-    const field = textarea.current;
-    if (!field) return;
-    const start = field.selectionStart;
-    const end = field.selectionEnd;
-    const selection = start !== end;
-    const source = selection ? body.slice(start, end) : body;
-    if (!source.trim()) return;
-    setNotice("");
-    const reply = await runChat([{
-      role: "user", content: "Rewrite for clarity. Keep the meaning and Markdown. Return only the revised text.\n\n" + source,
-    }], "rewrite");
-    if (!reply.trim()) return;
-    if (withDraft(note).body !== body || textarea.current?.value !== body) {
-      setNotice("The note changed. Request a new rewrite for the latest text.");
-      return;
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    const selectedText = draft.substring(start, end) || defaultText;
+
+    const newText = before + selectedText + after;
+    const newDraft = draft.substring(0, start) + newText + draft.substring(end);
+
+    editNote(id, { body: newDraft }, "Formatted text");
+
+    setTimeout(() => {
+      textarea.focus();
+      textarea.setSelectionRange(start + before.length, start + before.length + selectedText.length);
+    }, 0);
+  };
+
+  const applyFormat = (format: FormatType) => {
+    switch(format) {
+      case "bold": insertAtCursor("**", "**", "bold text"); break;
+      case "italic": insertAtCursor("*", "*", "italic text"); break;
+      case "underline": insertAtCursor("<u>", "</u>", "underline text"); break;
+      case "strikethrough": insertAtCursor("~~", "~~", "strikethrough text"); break;
+      case "h1": insertAtCursor("\n# ", "\n", "Heading 1"); break;
+      case "h2": insertAtCursor("\n## ", "\n", "Heading 2"); break;
+      case "h3": insertAtCursor("\n### ", "\n", "Heading 3"); break;
+      case "list-bullet": insertAtCursor("\n- ", "", "list item"); break;
+      case "list-number": insertAtCursor("\n1. ", "", "list item"); break;
+      case "checklist": insertAtCursor("\n- [ ] ", "", "task"); break;
+      case "quote": insertAtCursor("\n> ", "", "quote"); break;
+      case "code": insertAtCursor("`", "`", "code"); break;
+      case "codeblock": insertAtCursor("\n```typescript\n", "\n```\n", "code"); break;
+      case "codeblock-diff": insertAtCursor("\n```diff\n", "\n```\n", "+ added\n- removed"); break;
+      case "link": insertAtCursor("[", "](url)", "link text"); break;
+      case "divider": insertAtCursor("\n\n---\n\n", "", ""); break;
     }
-    const after = selection ? body.slice(0, start) + reply + body.slice(end) : reply;
-    setDiff({ oldText: body, newText: after });
-  }
+  };
 
-  const save = () => { void flushNote(id).catch(() => {}); };
   return (
-    <section className={"editor " + mode} aria-label="Note editor"
-      onKeyDown={(event) => {
-        if (!event.metaKey && !event.ctrlKey) return;
-        const key = event.key.toLowerCase();
-        if (key === "s") { event.preventDefault(); save(); }
-        if (event.target !== textarea.current || event.altKey || event.shiftKey) return;
-        const shortcuts: Record<string, Format> = { b: "bold", i: "italic", u: "underline" };
-        if (shortcuts[key]) { event.preventDefault(); format(shortcuts[key]); }
-      }}>
-      <div className="editor-top">
-        <div className="editor-controls">
-          <div className="modes" role="group" aria-label="Editor mode">
-            <button aria-pressed={mode === "edit"} onClick={() => setView("edit")}>Edit</button>
-            <button aria-pressed={mode === "preview"} onClick={() => setView("preview")}>Preview</button>
-            {split && <button aria-pressed={mode === "split"} onClick={() => setView("split")}><Columns2 size={14} />Split</button>}
-          </div>
-          <div className="note-actions">
-            <button className="icon-btn" title={note.pinned ? "Unpin note" : "Pin note"} aria-pressed={note.pinned}
-              aria-label={note.pinned ? "Unpin note" : "Pin note"}
-              onClick={() => void updateNote(id, { pinned: !note.pinned }).catch(() => reportError())}><Pin /></button>
-            <button className="icon-btn" title="Version history" aria-label="Version history"
-              onClick={() => void flushNote(id).then(() => setHistory(true)).catch(() => reportError())}><HistoryIcon /></button>
-            <button className="icon-btn" title="Export Markdown" aria-label="Export Markdown"
-              onClick={() => void exportNoteMarkdown(id).catch(() => reportError("Could not export this note."))}><Download /></button>
-          </div>
+    <section className="flex flex-col h-full space-y-3">
+      <div className="flex items-center justify-between w-full">
+        <button
+          className="lg:hidden flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-textSecondary hover:text-textPrimary bg-bgTertiary/50 hover:bg-bgTertiary rounded-xl transition-all"
+          onClick={() => setActiveNote(null)}
+        >
+          <ChevronLeft size={14} /> Back to notes
+        </button>
+        <div className="flex items-center gap-1.5 rounded-xl bg-bgTertiary/50 p-1.5 text-xs font-medium shadow-sm ml-auto">
+          <button className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition-all ${mode === "edit" ? "bg-white dark:bg-bgSecondary text-textPrimary shadow" : "text-textSecondary hover:text-textPrimary"}`} aria-pressed={mode === "edit"} onClick={() => setMode("edit")}><PenSquare size={14} /> Edit</button>
+          <button className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition-all ${mode === "preview" ? "bg-white dark:bg-bgSecondary text-textPrimary shadow" : "text-textSecondary hover:text-textPrimary"}`} aria-pressed={mode === "preview"} onClick={() => setMode("preview")}><FileSearch size={14} /> Preview</button>
+          <button className={`hidden sm:flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition-all ${mode === "split" ? "bg-white dark:bg-bgSecondary text-textPrimary shadow" : "text-textSecondary hover:text-textPrimary"}`} aria-pressed={mode === "split"} onClick={() => setMode("split")}><SplitSquareHorizontal size={14} /> Split</button>
+          <button
+            className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition-all text-textSecondary hover:text-textPrimary hover:bg-bgTertiary"
+            onClick={() => void exportNoteMarkdown(id).catch(() => reportError("Could not export this note."))}
+            aria-label="Export as Markdown"
+            title="Export as Markdown"
+          >
+            <Download size={14} />
+          </button>
         </div>
-        <input ref={titleField} aria-label="Note title" className="note-title" value={title} placeholder="Untitled note"
-          onChange={(e) => editNote(id, { title: e.target.value }, "Renamed note")} onBlur={save}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") { e.preventDefault(); setView("edit"); requestAnimationFrame(() => textarea.current?.focus()); }
-          }} />
-        {mode !== "preview" && <FloatingToolbar onFormat={format} onAskAI={rewrite} disabled={!body.trim() || loading} />}
-        {loading && <div className="inline-status">Rewriting… <button onClick={cancel}>Stop</button></div>}
-        {error && <div className="inline-status danger" role="alert">{error}</div>}
-        {notice && <div className="inline-status">{notice}<button onClick={() => setNotice("")} aria-label="Dismiss"><X size={15} /></button></div>}
       </div>
-      <div className="writing-panes">
-        {mode !== "preview" && <textarea ref={textarea} className="writing-field" aria-label="Note text"
-          value={body} placeholder="Start writing here…" spellCheck
-          onFocus={() => setWriting(true)} onBlur={() => { setWriting(false); save(); }}
-          onChange={(e) => editNote(id, { body: e.target.value })} />}
-        {mode !== "edit" && <article className="reading-pane" aria-label="Markdown preview" tabIndex={0}>
-          {preview ? <Markdown body={preview} onChange={toggleTask} /> : <p className="muted">Write some text in Edit to preview it here.</p>}
-        </article>}
-      </div>
-      <StatusBar body={deferred} updatedAt={draft?.savedAt ?? note.updatedAt}
-        pending={Boolean(draft && !draft.savedAt)} error={draft?.error} />
-      {history && <History id={id} body={body} close={() => setHistory(false)}
-        restore={(text) => {
-          editNote(id, { body: text }, "Restored version");
-          save();
-          setHistory(false);
-        }} />}
-      {diff && <DiffPreview oldText={diff.oldText} newText={diff.newText} onReject={() => setDiff(null)}
+
+      <FloatingToolbar
+        onFormat={applyFormat}
+        onAskAI={async () => {
+          const textarea = textareaRef.current;
+          const start = textarea?.selectionStart ?? 0;
+          const end = textarea?.selectionEnd ?? 0;
+          const hasSelection = end > start;
+          const selected = hasSelection ? draft.slice(start, end) : "";
+          const source = hasSelection ? selected : draft;
+
+          if (!source.trim()) return;
+
+          const instruction = hasSelection
+            ? "Rewrite the selected text for clarity while preserving meaning and markdown style. Return only the rewritten text."
+            : "Rewrite this note for clarity and structure while preserving meaning and markdown style. Return only the rewritten note.";
+
+          const reply = await runChat(
+            [{ role: "user", content: `${instruction}\n\n---\n${source}` }],
+            "rewrite",
+          );
+
+          if (!reply.trim()) return;
+
+          const nextDraft = hasSelection
+            ? `${draft.slice(0, start)}${reply}${draft.slice(end)}`
+            : reply;
+
+          setDiff({ oldText: draft, newText: nextDraft });
+        }}
+        disabled={!draft.trim() || aiLoading}
+      />
+
+      {aiError && <div className="rounded-lg border border-danger/20 bg-danger/5 p-2 text-xs text-danger">{aiError}</div>}
+
+      <DiffPreview
+        oldText={diff.oldText === draft ? diff.oldText : ""}
+        newText={diff.oldText === draft ? diff.newText : ""}
         onAccept={() => {
-          if (body === diff.oldText) {
-            editNote(id, { body: diff.newText }, "Applied rewrite");
-            save();
-          } else setNotice("The note changed. Request another rewrite.");
-          setDiff(null);
+          if (withDraft(activeNote).body !== diff.oldText) return;
+          editNote(id, { body: diff.newText }, "Apply AI rewrite");
+          save();
+          setDiff({ oldText: "", newText: "" });
+        }}
+        onReject={() => setDiff({ oldText: "", newText: "" })}
+      />
+
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={activeNote.id + mode}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -8 }}
+          transition={{ duration: 0.2, ease: "easeOut" }}
+          className={`flex-grow grid gap-4 overflow-y-auto lg:overflow-hidden min-h-[50vh] lg:min-h-0 ${mode === "split" ? "xl:grid-cols-2 lg:grid-cols-2 grid-cols-1" : "grid-cols-1"}`}
+        >
+          {mode !== "preview" && (
+            <textarea
+              ref={textareaRef}
+              className="h-full min-h-[300px] lg:min-h-0 w-full border-none resize-none outline-none bg-transparent p-4 text-[15px] leading-relaxed text-textPrimary placeholder:text-textSecondary/50 hover:bg-bgPrimary/30 focus:bg-bgPrimary/30 transition-colors rounded-2xl"
+              value={draft}
+              aria-label="Note body"
+              onChange={(event) => editNote(id, { body: event.target.value }, "Edit note")}
+              onBlur={save}
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing || (!event.metaKey && !event.ctrlKey)) return;
+                const key = event.key.toLowerCase();
+                if (key === "s") {
+                  event.preventDefault();
+                  save();
+                } else if (key === "b" || key === "i" || key === "u") {
+                  event.preventDefault();
+                  applyFormat(key === "b" ? "bold" : key === "i" ? "italic" : "underline");
+                }
+              }}
+              placeholder="Write in Markdown..."
+            />
+          )}
+
+          {mode !== "edit" && (
+            <article aria-label="Markdown preview" tabIndex={0} className="prose prose-sm dark:prose-invert h-full max-w-none overflow-auto p-4 sm:p-6 bg-bgPrimary/30 rounded-2xl">
+              <Markdown body={preview || "## Empty note\nStart typing in edit mode."} onChange={toggleTask} />
+            </article>
+          )}
+        </motion.div>
+      </AnimatePresence>
+      {historyId === id && <History id={id} body={draft} close={closeHistory}
+        restore={(body) => {
+          editNote(id, { body }, "Restored version");
+          save();
+          closeHistory();
         }} />}
     </section>
   );

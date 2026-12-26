@@ -1,22 +1,28 @@
 "use client";
 
-import { Hash } from "lucide-react";
 import { useNotes } from "@/lib/db/use-notes";
 import { useAppStore } from "@/lib/store/app-store";
 
 export function TagList() {
   const { tags } = useNotes();
-  const active = useAppStore((s) => s.activeTagFilter);
-  const setTag = useAppStore((s) => s.setActiveTagFilter);
-  if (!tags.length) return null;
+  const activeTag = useAppStore((s) => s.activeTagFilter);
+  const setActiveTagFilter = useAppStore((s) => s.setActiveTagFilter);
+
   return (
-    <section className="tags" aria-label="Tags">
-      <div className="list-heading">Tags</div>
-      {tags.map(({ tag, count }) => (
-        <button key={tag} onClick={() => setTag(active === tag ? null : tag)} aria-pressed={active === tag}>
-          <Hash size={14} /><span>{tag}</span><small>{count}</small>
-        </button>
-      ))}
-    </section>
+    <div className="space-y-2">
+      <div className="text-xs uppercase tracking-wide text-textSecondary">Tags</div>
+      <div className="flex flex-wrap gap-2">
+        {tags.length === 0 && <span className="text-xs text-textSecondary">No tags yet</span>}
+        {tags.map((tag) => (
+          <button
+            key={tag.tag}
+            className={`rounded-full px-2 py-1 text-xs ${activeTag === tag.tag ? "bg-accent text-white" : "bg-bgTertiary text-textSecondary"}`}
+            onClick={() => setActiveTagFilter(activeTag === tag.tag ? null : tag.tag)}
+          >
+            #{tag.tag} ({tag.count})
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }

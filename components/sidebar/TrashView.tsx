@@ -1,59 +1,100 @@
 "use client";
 
 import { useState } from "react";
-import { RotateCcw, Trash2, X } from "lucide-react";
-import { Dialog } from "@/components/ui/Dialog";
-import { useNotes } from "@/lib/db/use-notes";
-import { deleteNoteForever, updateNote } from "@/lib/db/notes";
-import { useAppStore } from "@/lib/store/app-store";
+import { Trash2, RotateCcw, X, ChevronDown, ChevronRight } from "lucide-react";
+import { updateNote, deleteNoteForever } from "@/lib/db/notes";
 import { reportError } from "@/lib/store/workspace";
+import { useNotes } from "@/lib/db/use-notes";
+import { useAppStore } from "@/lib/store/app-store";
 
 export function TrashView() {
   const { trashedNotes } = useNotes();
-  const [open, setOpen] = useState(false);
-  const [confirm, setConfirm] = useState<string | null>(null);
-  const close = () => { setOpen(false); setConfirm(null); };
+  const setActiveNote = useAppStore((s) => s.setActiveNote);
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 
-  async function restore(id: string) {
-    try {
-      await updateNote(id, { trashedAt: null });
-      useAppStore.getState().setActiveTagFilter(null);
-      useAppStore.getState().setActiveNote(id);
-    } catch { reportError(); }
-    close();
+  if (trashedNotes.length === 0) {
+    return null;
   }
 
+  const handleRestore = async (noteId: string) => {
+    try {
+      await updateNote(noteId, { trashedAt: null });
+      useAppStore.getState().setActiveTagFilter(null);
+      setActiveNote(noteId);
+    } catch { reportError(); }
+  };
+
+  const handleDeleteForever = async (noteId: string) => {
+    if (confirmDelete === noteId) {
+      try { await deleteNoteForever(noteId); } catch { reportError(); }
+      setConfirmDelete(null);
+    } else {
+      setConfirmDelete(noteId);
+    }
+  };
+
+  const formatDate = (timestamp: number) => {
+    const date = new Date(timestamp);
+    const now = new Date();
+    const diffDays = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24));
+
+    if (diffDays === 0) return "Today";
+    if (diffDays === 1) return "Yesterday";
+    if (diffDays < 7) return `${diffDays} days ago`;
+    return date.toLocaleDateString();
+  };
+
   return (
-    <>
-      <button className="rail-action" onClick={() => setOpen(true)}>
-        <Trash2 /> Trash <span>{trashedNotes.length}</span>
+    <div className="mt-4 border-t border-border pt-3">
+      <button
+        className="flex items-center gap-2 w-full px-1 py-1 text-xs font-semibold uppercase tracking-wider text-textSecondary hover:text-textPrimary transition-colors"
+        onClick={() => setIsExpanded(!isExpanded)}
+      >
+        {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+        <Trash2 size={14} />
+        Trash ({trashedNotes.length})
       </button>
-      {open && <Dialog label="Trash" onClose={close}>
-        <div className="dialog-heading">
-          <h2>Trash</h2>
-          <button className="icon-btn" aria-label="Close trash" onClick={close}><X /></button>
-        </div>
-        <div className="dialog-content">
-          {!trashedNotes.length && <p className="muted">Trash is empty. Removed notes stay here until you delete them permanently.</p>}
+
+      {isExpanded && (
+        <div className="mt-2 space-y-1 max-h-60 overflow-y-auto">
           {trashedNotes.map((note) => (
-            <div className="trash-row" key={note.id}>
-              <div><strong>{note.title || "Untitled note"}</strong>
-                <small>{confirm === note.id ? "This also deletes all versions." : new Date(note.trashedAt!).toLocaleDateString()}</small>
+            <div
+              key={note.id}
+              className="group flex items-center justify-between rounded-lg px-2 py-1.5 hover:bg-bgTertiary transition-colors"
+            >
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-medium truncate text-textSecondary">
+                  {note.title}
+                </div>
+                <div className="text-xs text-textSecondary opacity-70">
+                  {formatDate(note.trashedAt ?? note.updatedAt)}
+                </div>
               </div>
-              {confirm === note.id ? <>
-                <button className="text-btn" onClick={() => setConfirm(null)}>Cancel</button>
-                <button className="text-btn danger" onClick={async () => {
-                  try { await deleteNoteForever(note.id); setConfirm(null); }
-                  catch { close(); reportError(); }
-                }}>Delete forever</button>
-              </> : <>
-                <button className="text-btn" onClick={() => void restore(note.id)}><RotateCcw /> Restore</button>
-                <button className="icon-btn danger" aria-label="Delete permanently" onClick={() => setConfirm(note.id)}><Trash2 /></button>
-              </>}
+              <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                <button
+                  className="flex h-6 w-6 items-center justify-center rounded-md text-textSecondary hover:bg-accent/10 hover:text-accent"
+                  onClick={() => handleRestore(note.id)}
+                  title="Restore note"
+                >
+                  <RotateCcw size={12} />
+                </button>
+                <button
+                  className={`flex h-6 w-6 items-center justify-center rounded-md ${
+                    confirmDelete === note.id
+                      ? "bg-danger/10 text-danger"
+                      : "text-textSecondary hover:bg-danger/10 hover:text-danger"
+                  }`}
+                  onClick={() => handleDeleteForever(note.id)}
+                  title={confirmDelete === note.id ? "Click again to confirm" : "Delete forever"}
+                >
+                  {confirmDelete === note.id ? <X size={12} /> : <Trash2 size={12} />}
+                </button>
+              </div>
             </div>
           ))}
         </div>
-      </Dialog>}
-    </>
+      )}
+    </div>
   );
 }

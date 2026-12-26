@@ -20,10 +20,10 @@ Open [localhost:3000](http://localhost:3000). The server binds to the local mach
 
 ## Write and find notes
 
-- Start with a blank note, a checklist, meeting notes or a short Markdown guide.
+- Use **New note** for a blank page. On first launch, the welcome tour can also create a Markdown example.
 - Pin a note, add a `#tag` in the text, or search titles and bodies. Search indexes notes in a background worker when you open the search dialog. A local fallback handles browsers that block workers.
 - Switch between Edit and Preview, or use Split on wide screens. Check a task in the preview to change the Markdown. The preview loads code highlighting and math support as needed.
-- Open the library from the top left on smaller screens. Note actions include rename, duplicate and move to trash. Deleted notes stay in Trash until you restore or permanently delete them.
+- Use **Back to notes** on smaller screens. The **…** menu offers Rename and Duplicate. The bin button moves a note to Trash. Deleted notes stay in Trash until you restore or permanently delete them.
 - Use Settings to switch between light and dark themes and choose an accent color.
 
 | Action | Windows and Linux | macOS |
@@ -38,25 +38,25 @@ The shorter Ctrl + N or ⌘ + N shortcut also works in browsers that pass it to 
 
 ## Saving and backups
 
-EzNotes saves each note independently after a 400 ms pause and requests a save when you leave a field or switch notes. Check the save indicator before closing the page. **Version history** keeps up to 50 previous text snapshots per note. Restoring one saves the text it replaces.
+EzNotes saves each note independently after a 400 ms pause and requests a save when you leave a field or switch notes. Wait for the save time in the footer to update before closing the page. To review an earlier draft, open **Search** and type `history` with a note selected. **Version history** keeps up to 50 previous text snapshots per note. Restoring one saves the text it replaces.
 
 The library uses IndexedDB. Browser storage can be cleared or evicted, and private browsing sessions may discard it. EzNotes does not sync between devices.
 
 | Export | Contents |
 | --- | --- |
-| Export Markdown in the editor | The current note as a single `.md` file |
-| Markdown ZIP in Import & export | One file per note outside Trash, with unique filenames for duplicate titles |
-| JSON backup in Import & export | Notes, trash, notebooks, version history and database settings. Provider credentials and chat history are excluded. |
+| Export as Markdown in the editor | The current note as a single `.md` file |
+| Markdown ZIP in Export / Import | One file per note outside Trash, with unique filenames for duplicate titles |
+| JSON Backup in Export / Import | Notes, trash, notebooks, version history and database settings. Provider credentials and chat history are excluded. |
 
-Restore a JSON backup from **Import & export**. EzNotes validates the file before writing. Records with matching IDs are replaced in one transaction. Other records stay in place. Keep backups private because they contain readable note text.
+Restore a JSON backup from **Export / Import → Restore JSON**. EzNotes validates the file before writing. Records with matching IDs are replaced in one transaction. Other records stay in place. Keep backups private because they contain readable note text.
 
 ## Optional assistant
 
-In **Settings**, choose a provider and model, then use **Test and load models** to check the connection. Supported connections include OpenAI, Anthropic, Gemini, Groq, Mistral, OpenRouter, Ollama and OpenAI-compatible endpoints. Enter an installed or available model ID if the suggested model is unavailable.
+In **Settings**, choose the provider to configure, enter any required credentials and use **Test Connection**. Choose the model under **Preferred Model**. In **AI Assistant**, select that provider to use it for chat and rewriting. Supported connections include OpenAI, Anthropic, Gemini, Groq, Mistral, OpenRouter, Ollama and OpenAI-compatible endpoints.
 
-- Provider requests start when you test the connection, send a message or request a rewrite. Credentials are stored unencrypted in the browser’s local storage. Use a private device and trusted endpoints.
-- Chat includes earlier turns in the current conversation. Use `@` to reference a note or check **Include** for the open note. Attach text, Markdown or CSV for minutes, or a PNG, JPEG or WebP for a vision-capable model.
-- Rewrite sends the selected text, or the whole note if nothing is selected. Review the proposed change before applying it.
+- Provider requests start when you test the connection, open the model picker, send a message or request a rewrite. Credentials are stored unencrypted in the browser’s local storage. Use a private device and trusted endpoints.
+- Chat includes earlier turns in the current conversation. Choose a note from the `@` menu or select its name next to **Context** to include it. Context starts off. Attach text, Markdown or CSV for minutes, or a PNG, JPEG or WebP for a vision-capable model.
+- **Ask AI** sends the selected text for rewriting, or the whole note if nothing is selected. Review the proposed change before applying it.
 - Changing the provider, URL or key starts a fresh conversation. The assistant does not need access to the rest of the library.
 
 ## Build and test

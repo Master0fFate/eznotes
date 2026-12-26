@@ -1,95 +1,115 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Copy, MessageSquareText, Pencil, Pin, PinOff, Trash2, X } from "lucide-react";
-import { Dialog } from "@/components/ui/Dialog";
-import { useNotes } from "@/lib/db/use-notes";
-import { duplicateNote, trashNote, updateNote } from "@/lib/db/notes";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { duplicateNote, updateNote, trashNote } from "@/lib/db/notes";
 import { flushNote, withDraft } from "@/lib/db/drafts";
-import { useAppStore } from "@/lib/store/app-store";
 import { reportError } from "@/lib/store/workspace";
+import { useAI } from "@/lib/ai/use-ai";
+import { useNotes } from "@/lib/db/use-notes";
+import { useAppStore } from "@/lib/store/app-store";
 import { TreeItem } from "./TreeItem";
+import { NoteRecord } from "@/lib/db/schema";
+
+const pageSize = 60;
 
 export function NoteTree() {
-  const { notes, byId, ready } = useNotes();
-  const active = useAppStore((s) => s.activeNoteId);
-  const tag = useAppStore((s) => s.activeTagFilter);
-  const setTag = useAppStore((s) => s.setActiveTagFilter);
-  const [limit, setLimit] = useState(60);
-  const [menuId, setMenuId] = useState<string | null>(null);
-  const [renaming, setRenaming] = useState(false);
-  const selected = menuId ? byId.get(menuId) : undefined;
-  const list = useMemo(() => {
-    const visible = tag ? notes.filter((n) => n.tags.includes(tag)) : notes;
-    return [...visible.filter((n) => n.pinned), ...visible.filter((n) => !n.pinned)];
-  }, [notes, tag]);
+  const { notes } = useNotes();
+  const [limit, setLimit] = useState(pageSize);
+  const tail = useRef<HTMLDivElement>(null);
+  const { runChat } = useAI();
+  const activeNoteId = useAppStore((s) => s.activeNoteId);
+  const setActiveNote = useAppStore((s) => s.setActiveNote);
+  const activeTagFilter = useAppStore((s) => s.activeTagFilter);
+  const aiMode = useAppStore((s) => s.aiMode);
+  const appendMessage = useAppStore((s) => s.appendMessage);
+  const setAIPanelOpen = useAppStore((s) => s.setAIPanelOpen);
 
-  function close() {
-    setMenuId(null);
-    setRenaming(false);
+  const { pinnedNotes, unpinnedNotes } = useMemo(() => {
+    const list = activeTagFilter ? notes.filter((n) => n.tags.includes(activeTagFilter)) : notes;
+
+    const pinnedNotes = list.filter((n) => n.pinned);
+    const unpinnedNotes = list.filter((n) => !n.pinned);
+
+    return { pinnedNotes, unpinnedNotes };
+  }, [notes, activeTagFilter]);
+
+  const hasMore = pinnedNotes.length + unpinnedNotes.length > limit;
+  useEffect(() => {
+    const target = tail.current;
+    if (!target || !hasMore) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setLimit((n) => n + pageSize);
+    }, { rootMargin: "300px" });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [hasMore, limit, activeTagFilter]);
+
+  if (notes.length === 0) {
+    return (
+      <div className="rounded-lg border border-dashed border-border p-4 text-sm text-textSecondary">
+        Your knowledge base is empty. Create your first note.
+      </div>
+    );
   }
 
-  async function act(action: "copy" | "rename" | "trash" | "pin" | "assistant", title?: string) {
-    if (!selected) return;
-    const { id, pinned } = selected;
-    const app = useAppStore.getState();
-    try {
-      await flushNote(id);
-      if (action === "copy") app.setActiveNote(await duplicateNote(id));
-      if (action === "pin") await updateNote(id, { pinned: !pinned });
-      if (action === "rename") await updateNote(id, { title: title?.trim() ?? "" });
-      if (action === "assistant") {
-        app.setActiveNote(id);
-        app.setAIPanelOpen(true);
-      }
-      if (action === "trash") {
-        await trashNote(id);
-        if (active === id) app.setActiveNote(list.find((n) => n.id !== id)?.id ?? null);
-      }
-    } catch { reportError(); }
-    close();
-  }
+  const renderNote = (note: NoteRecord) => (
+    <TreeItem
+      key={note.id}
+      note={note}
+      active={activeNoteId === note.id}
+      onSelect={setActiveNote}
+      onTogglePin={(value) => void updateNote(value.id, { pinned: !value.pinned }, "Toggle pinned").catch(() => reportError())}
+      onTrash={(id) => {
+        void flushNote(id).then(() => trashNote(id)).then(() => {
+          if (useAppStore.getState().activeNoteId === id) setActiveNote(null);
+        }).catch(() => reportError());
+      }}
+      onRename={(value) => {
+        const next = window.prompt("Rename note", value.title)?.trim();
+        if (!next || next === value.title) return;
+        void flushNote(value.id).then(() =>
+          updateNote(value.id, { title: next }, "Rename note")
+        ).catch(() => reportError());
+      }}
+      onDuplicate={(value) => {
+        void flushNote(value.id).then(() => duplicateNote(value.id))
+          .then(setActiveNote).catch(() => reportError());
+      }}
+      onSendToAI={(record) => {
+        const value = withDraft(record);
+        const noteContent = `# ${value.title}\n\n${value.body || "(empty note)"}`;
+        const payload = aiMode === "meetingMinutes" ? noteContent : `Please help me with this note.\n\n${noteContent}`;
+        appendMessage("user", payload);
+        setAIPanelOpen(true);
+        void runChat([{ role: "user", content: payload }], aiMode).then((reply) => {
+          if (reply.trim()) {
+            appendMessage("assistant", reply);
+          }
+        });
+      }}
+    />
+  );
 
   return (
-    <>
-      <div className="list-heading">
-        {tag ? <button className="inline-action" onClick={() => setTag(null)}>#{tag} <X size={14} /></button> : "All notes"}
-        <span>{list.length}</span>
-      </div>
-      {ready && !list.length && <p className="side-hint">{tag ? "No notes match this tag." : "Your notes will appear here."}</p>}
-      <ul className="note-list">
-        {list.slice(0, limit).map((note) => (
-          <TreeItem key={note.id} note={note} active={active === note.id} onMenu={setMenuId} />
-        ))}
-      </ul>
-      {list.length > limit && (
-        <button className="text-btn" onClick={() => setLimit((n) => n + 60)}>Show more notes</button>
-      )}
-      {selected && (
-        <Dialog label="Note actions" className="small-dialog" onClose={close}>
-          <div className="dialog-heading">
-            <h2>{renaming ? "Rename note" : withDraft(selected).title || "Untitled note"}</h2>
-            <button className="icon-btn" aria-label="Close note actions" onClick={close}><X /></button>
+    <div role="tree" aria-label="Notes" className="space-y-4">
+      {pinnedNotes.length > 0 && (
+        <div>
+          <div className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-textSecondary">
+            Pinned
           </div>
-          {renaming ? (
-            <form className="dialog-content stack" onSubmit={(event) => {
-              event.preventDefault();
-              void act("rename", String(new FormData(event.currentTarget).get("title")));
-            }}>
-              <input aria-label="New title" autoFocus defaultValue={withDraft(selected).title} name="title" />
-              <button className="primary-btn">Save title</button>
-            </form>
-          ) : (
-            <div className="menu-list">
-              <button onClick={() => setRenaming(true)}><Pencil /> Rename</button>
-              <button onClick={() => void act("pin")}>{selected.pinned ? <PinOff /> : <Pin />}{selected.pinned ? "Unpin" : "Pin to top"}</button>
-              <button onClick={() => void act("copy")}><Copy /> Duplicate</button>
-              <button onClick={() => void act("assistant")}><MessageSquareText /> Discuss with assistant</button>
-              <button className="danger" onClick={() => void act("trash")}><Trash2 /> Move to trash</button>
-            </div>
-          )}
-        </Dialog>
+          <div className="space-y-1">{pinnedNotes.slice(0, limit).map(renderNote)}</div>
+        </div>
       )}
-    </>
+
+      {unpinnedNotes.length > 0 && limit > pinnedNotes.length && (
+        <div>
+          <div className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-textSecondary">
+            Notes
+          </div>
+          <div className="space-y-1">{unpinnedNotes.slice(0, limit - pinnedNotes.length).map(renderNote)}</div>
+        </div>
+      )}
+      {hasMore && <div ref={tail} aria-hidden="true" />}
+    </div>
   );
 }
