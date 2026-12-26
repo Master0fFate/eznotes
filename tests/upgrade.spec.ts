@@ -35,7 +35,7 @@ test("upgrade an existing notebook, search beyond the visible page, and retain t
   await page.goto("/");
   await skipWelcome(page);
   await expect(page.getByRole("treeitem")).toHaveCount(60);
-  await page.getByRole("button", { name: "Search notes and commands", exact: true }).click();
+  await page.getByRole("button", { name: "Search", exact: true }).click();
   const search = page.getByRole("combobox", { name: "Search notes and commands" });
   await search.fill("Huckleberries");
   await page.getByRole("option", { name: /Entry 9/ }).click();

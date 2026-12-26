@@ -17,14 +17,14 @@ export function TopBar() {
       <div className="flex w-full md:w-auto items-center gap-1.5">
         <button
           className="flex flex-1 md:flex-none md:w-[360px] items-center justify-between gap-2 rounded-xl bg-bgTertiary px-3 py-1.5 text-sm font-medium transition-colors hover:bg-border/50"
-          aria-label="Search notes and commands"
+          aria-keyshortcuts="Control+K Meta+K"
           onClick={() => setCommandPaletteOpen(true)}
         >
           <span className="flex items-center gap-2">
             <Search size={16} className="text-textSecondary" />
             <span className="text-textSecondary">Search</span>
           </span>
-          <span className="hidden items-center gap-1 rounded-lg border border-border bg-bgSecondary px-1.5 py-0.5 text-[11px] text-textSecondary shadow-sm md:flex">
+          <span aria-hidden="true" className="hidden items-center gap-1 rounded-lg border border-border bg-bgSecondary px-1.5 py-0.5 text-[11px] text-textSecondary shadow-sm md:flex">
             <Command size={10} />K
           </span>
         </button>

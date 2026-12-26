@@ -33,7 +33,7 @@ test("notes can still be saved and searched when preferences and workers are blo
   await saved(page);
   await page.reload();
   await skipWelcome(page);
-  await button(page, "Search notes and commands").click();
+  await button(page, "Search").click();
   await page.getByRole("combobox", { name: "Search notes and commands" }).fill("Raspb");
   await page.getByRole("option", { name: /Meeting notes/ }).click();
   await expect(text).toHaveValue("Raspberry picking");
